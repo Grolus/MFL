@@ -1,0 +1,83 @@
+{
+    // Используйте IntelliSense, чтобы узнать о возможных атрибутах.
+    // Наведите указатель мыши, чтобы просмотреть описания существующих атрибутов.
+    // Для получения дополнительной информации посетите: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "Debug executable 'MFL' with tmp.mfl",
+            "cargo": {
+                "args": [
+                    "build",
+                    "--bin=MFL",
+                    "--package=MFL"
+                ],
+                "filter": {
+                    "name": "MFL",
+                    "kind": "bin"
+                }
+            },
+            "args": ["tmp.mfl"],
+            "cwd": "${workspaceFolder}"
+        },
+
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "Debug executable 'MFL' with code.mfl",
+            "cargo": {
+                "args": [
+                    "build",
+                    "--bin=MFL",
+                    "--package=MFL"
+                ],
+                "filter": {
+                    "name": "MFL",
+                    "kind": "bin"
+                }
+            },
+            "args": ["code.mfl"],
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "Debug executable 'MFL'",
+            "cargo": {
+                "args": [
+                    "build",
+                    "--bin=MFL",
+                    "--package=MFL"
+                ],
+                "filter": {
+                    "name": "MFL",
+                    "kind": "bin"
+                }
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "Debug unit tests in executable 'MFL'",
+            "cargo": {
+                "args": [
+                    "test",
+                    "--no-run",
+                    "--bin=MFL",
+                    "--package=MFL"
+                ],
+                "filter": {
+                    "name": "MFL",
+                    "kind": "bin"
+                }
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}"
+        }
+    ]
+}
