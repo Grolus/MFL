@@ -1,6 +1,7 @@
+
 use std::env;
 
-use parser::part_of_code::PartOfCode;
+use parser::part_of_code::{PartOfCode, SyntaxTreeNode};
 
 pub mod parser;
 pub mod preprocessor;
@@ -14,37 +15,69 @@ mod token;
 fn main() {
     let args = parse_args();
     if args.len() == 1 {
-        println!("Язык MFL - консольный режим");
-        let vars_table = run_code::setup_cli_mode();
-        loop {
-            // let _ = std::io::stdout().write(">>> \n".as_bytes());
-            
-            let mut instruction_text: String = String::new();
-            if let Ok(_) = std::io::stdin().read_line(&mut instruction_text) {
-                let instruction = parser::part_of_code::Instruction::new(lexer::scan(&instruction_text));
-                match run_code::cli_run(instruction.parse(), &vars_table) {
-                    run_code::RunPartOfCode::Number(num) => println!(">>> {}", num),
-                    _ => ()
-                }
-            } else {
-
-            };
-        }
+        run_cli_mode();
     } else {
         let path = args.get(1).unwrap();
         let src_code_text = read_file(path);
-        run_code_from_file(src_code_text);
+        match run_code_from_file(src_code_text) {
+            Err(msg) => {
+                print_cli_error(msg);
+                std::process::exit(0)
+            },
+            Ok(_) => ()
+        };
     }
 }
 
-fn run_code_from_file(src_code_text: String) {
+
+fn run_cli_mode() {
+    println!("Язык MFL - консольный режим");
+    let vars_table = run_code::setup_cli_mode();
+    let mut instruction_text: String = String::new();
+    loop {
+        // let _ = std::io::stdout().write(">>> \n".as_bytes());
+
+        instruction_text.clear();
+        let _ = std::io::stdin().read_line(&mut instruction_text);
+
+        let instruction = match handle_cli_instruction(&instruction_text) {
+            Ok(v) => v,
+            Err(msg) => {
+                print_cli_error(msg);
+                continue
+            }
+        };
+
+        match run_code::cli_run(instruction, &vars_table) {
+            Err(msg) => print_cli_error(msg),
+            Ok(res) => match res {
+                run_code::RunPartOfCode::Number(num) => println!(">>> {}", num),
+                _ => println!()
+            }
+        }
+    }
+}
+
+fn print_cli_error(msg: String) {
+    println!("ERROR: {}", msg)
+}
+
+fn handle_cli_instruction(instruction_text: &String) -> Result<SyntaxTreeNode, String> {
+    parser::part_of_code::Instruction::new(
+        lexer::scan(
+            &preprocessor::preprocess(instruction_text)
+        )?
+    ).parse()
+}
+
+fn run_code_from_file(src_code_text: String) -> Result<(), String> {
     let preprocessed_text: String = preprocessor::preprocess(&src_code_text);
     // dbg!(&preprocessed_text);
-    let tokens = lexer::scan(&preprocessed_text);
+    let tokens = lexer::scan(&preprocessed_text)?;
     // dbg!(&tokens);
-    let ats = parser::parse(tokens);
+    let ats = parser::parse(tokens)?;
     // dbg!(&ats);
-    run_code::run_code(ats);
+    run_code::run_code(ats)
 }
 
 fn parse_args() -> Vec<String> {

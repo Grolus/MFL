@@ -4,7 +4,7 @@ use crate::token::Token;
 pub mod part_of_code;
 use part_of_code::{PartOfCode, InstructionSet, SyntaxTreeNode};
 
-pub fn parse(tokens: Vec<Token>) -> SyntaxTreeNode {
+pub fn parse(tokens: Vec<Token>) -> Result<SyntaxTreeNode, String> {
     InstructionSet::new(tokens).parse()
 }
 

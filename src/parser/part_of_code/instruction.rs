@@ -2,6 +2,7 @@
 
 use crate::token::Token;
 use crate::token::all_tokens::TokenName;
+use crate::exception::compile_syntax_error;
 use super::{PartOfCode, SyntaxTreeNode, NotNonTerminal, InstructionSet, Expression, Identifer, BoolExpresion};
 
 #[derive(PartialEq, Debug)]
@@ -16,21 +17,21 @@ impl PartOfCode for Instruction {
     }
     fn get_tokens(&self) -> Vec<Token> { self.tokens.clone() }
 
-    fn parse(self) -> SyntaxTreeNode {
+    fn parse(self) -> Result<SyntaxTreeNode, String> {
         use TokenName::*;
         match self.first_token().name {
             TokenName::Declare => { // declare 
                 if let Some((left_assign, right)) 
                 = self.without_first::<NotNonTerminal>().split_on_first::<NotNonTerminal, NotNonTerminal>(Token::new_without_attribute(TokenName::Assign)) {
                     if left_assign.get_tokens().len() == 1 {
-                        SyntaxTreeNode::new(
+                        Ok(SyntaxTreeNode::new(
                             Token::new_without_attribute(TokenName::Assign),
                             None,
                             vec![
-                                Box::new(Identifer::new(vec![left_assign.get_tokens()[0].clone()]).parse()),
-                                Box::new(right.into_part_of_code::<Expression>().parse())
+                                Box::new(Identifer::new(vec![left_assign.get_tokens()[0].clone()]).parse()?),
+                                Box::new(right.into_part_of_code::<Expression>().parse()?)
                                 ]
-                        )
+                        ))
                     } else if left_assign.without_first::<NotNonTerminal>().first_token().name == LeftBracket && left_assign.last_token().unwrap().name == RightBracket {
                         let func_name = left_assign.first_token();
                         let vars = left_assign
@@ -39,9 +40,9 @@ impl PartOfCode for Instruction {
                             .split_many::<Identifer>(Token::new_without_attribute(Comma));
                         let mut vars_nodes: Vec<Box<SyntaxTreeNode>> = Vec::new();
                         for var in vars {
-                            vars_nodes.push(Box::new(var.parse()))
+                            vars_nodes.push(Box::new(var.parse()?))
                         }
-                        SyntaxTreeNode::new(
+                        Ok(SyntaxTreeNode::new(
                             Token::new_without_attribute(Assign),
                             None,
                             vec![
@@ -50,26 +51,27 @@ impl PartOfCode for Instruction {
                                     None,
                                     vars_nodes
                                 )),
-                                Box::new(right.into_part_of_code::<Instruction>().parse())
+                                Box::new(right.into_part_of_code::<Instruction>().parse()?)
                             ]
-                        )
+                        ))
                     } else {
-                        panic!() // syntax error: expected variable name after TokenName::Declare
+                        
+                        Err(compile_syntax_error("Ожидается имя переменной после 'пусть'")) // syntax error: expected variable name after TokenName::Declare
                     }
                 } else {
-                    panic!() // syntax error: declare instruction without assign operator '='
+                    Err(compile_syntax_error("Ожидается '=' после 'пусть'")) // syntax error: declare instruction without assign operator '='
                 }
             },
             TokenName::Id => { // assign
                 if let Some((left, right)) = self.split_on_first::<Identifer, Expression>(Token::new_without_attribute(Assign)) {
-                    SyntaxTreeNode::new(
+                    Ok(SyntaxTreeNode::new(
                         Token::new_without_attribute(Assign),
                         None,
                         vec![
-                            Box::new(left.parse()),
-                            Box::new(right.parse())
+                            Box::new(left.parse()?),
+                            Box::new(right.parse()?)
                         ]
-                    )
+                    ))
                 } else {
                     self.into_part_of_code::<Expression>().parse()
                 }
@@ -79,104 +81,103 @@ impl PartOfCode for Instruction {
                 = self.without_first::<NotNonTerminal>().split_on_first::<BoolExpresion, NotNonTerminal>(Token::new_without_attribute(Then)) {
                     if let Some((if_stmt, else_stmt)) 
                     = left.split_with_ignoring_braces::<Instruction, Instruction>(Token::new_without_attribute(Else)) {
-                        SyntaxTreeNode::new(
+                        Ok(SyntaxTreeNode::new(
                             Token::new_without_attribute(If),
                             None,
                             vec![
-                                Box::new(bool_expr.parse()),
-                                Box::new(if_stmt.parse()),
-                                Box::new(else_stmt.parse())
+                                Box::new(bool_expr.parse()?),
+                                Box::new(if_stmt.parse()?),
+                                Box::new(else_stmt.parse()?)
                             ]
-                        )
+                        ))
                     } else {
                         let stmt = Instruction::new(left.get_tokens());
-                        SyntaxTreeNode::new(
+                        Ok(SyntaxTreeNode::new(
                             Token::new_without_attribute(If),
                             None,
                             vec![
-                                Box::new(bool_expr.parse()),
-                                Box::new(stmt.parse()),
+                                Box::new(bool_expr.parse()?),
+                                Box::new(stmt.parse()?),
                             ]
-                        )
+                        ))
                     }
                 } else {
-                    dbg!(self);
-                    panic!() // syntax error: 'if' statement missing 'then'
+                    Err(compile_syntax_error("Не найдено 'тогда' после 'если'"))
                 }
             },
             TokenName::Repeat => { // cycle 
                 if let Some((expr, instr)) 
                 = self.without_first::<NotNonTerminal>().split_on_first::<Expression, Instruction>(Token::new_without_attribute(Times)) {
-                    SyntaxTreeNode::new(
+                    Ok(SyntaxTreeNode::new(
                         Token::new_without_attribute(Repeat),
                         None,
                         vec![
-                            Box::new(expr.parse()),
-                            Box::new(instr.parse())
+                            Box::new(expr.parse()?),
+                            Box::new(instr.parse()?)
                         ]
-                    )
+                    ))
                 } else {
-                    panic!() // syntax error: missing 'times' in cycle
+                    Err(compile_syntax_error("Ожидается слово 'раз' при объявлении цикла")) // syntax error: missing 'times' in cycle
                 }
             },
             TokenName::Print => { // print
                 let expr: Expression = self.without_first();
-                SyntaxTreeNode::new(
+                Ok(SyntaxTreeNode::new(
                     Token::new_without_attribute(Print),
                     None,
                     vec![
-                        Box::new(expr.parse())
+                        Box::new(expr.parse()?)
                     ]
-                )
+                ))
             },
             TokenName::Input => { //input 
                 use super::StringLiteral;
                 let tokens = self.without_first::<NotNonTerminal>();
                 if let Some((var, prompt)) 
                 = tokens.split_on_first::<Identifer, StringLiteral>(Token::new_without_attribute(Comma)) {
-                    SyntaxTreeNode::new(
+                    Ok(SyntaxTreeNode::new(
                         Token::new_without_attribute(Input),
                         None,
                         vec![
-                            Box::new(var.parse()),
-                            Box::new(prompt.parse())
+                            Box::new(var.parse()?),
+                            Box::new(prompt.parse()?)
                         ]
-                    )
+                    ))
                 } else {
-                    SyntaxTreeNode::new(
+                    Ok(SyntaxTreeNode::new(
                         Token::new_without_attribute(Input),
                         None,
                         vec![
-                            Box::new(Identifer::new(tokens.get_tokens()).parse())
+                            Box::new(Identifer::new(tokens.get_tokens()).parse()?)
                         ]
-                    )
+                    ))
                 }
             },
             TokenName::LeftBrace => { // instructions_as_tokens set
                 if self.last_token().unwrap().name == RightBrace {
                     self.slice::<InstructionSet>(1, -1).unwrap().parse()
                 } else {
-                    panic!() // syntax error: '{' block missing '}'
+                    Err(compile_syntax_error("Отсутствует закрывающая скобка для '{'")) // syntax error: '{' block missing '}'
                 }
             }
 
             TokenName::Break => {
                 if self.tokens.len() == 1 {
-                    SyntaxTreeNode::new_leaf(Token::new_without_attribute(TokenName::Break), None)
+                    Ok(SyntaxTreeNode::new_leaf(Token::new_without_attribute(TokenName::Break), None))
                 } else {
-                    panic!()
+                    Err(compile_syntax_error("'прервать' должно быть одиночной инструкцией"))
                 }
             },
 
             TokenName::Return => {
-                SyntaxTreeNode::new(
+                Ok(SyntaxTreeNode::new(
                     Token::new_without_attribute(TokenName::Return), 
                     None,
                     vec![Box::new(
                         self.without_first::<Expression>()
-                            .parse()
+                            .parse()?
                     )]
-                )
+                ))
             },
     
             _ => { self.into_part_of_code::<Expression>().parse() } // syntax error: unexpected token in begin of instruction

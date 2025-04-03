@@ -14,17 +14,17 @@ impl PartOfCode for InstructionSet {
     fn get_tokens(&self) -> Vec<Token> {
         self.tokens.clone()
     }
-    fn parse(self) -> SyntaxTreeNode {
+    fn parse(self) -> Result<SyntaxTreeNode, String> {
         let instructions: Vec<Instruction> = self.split_many(Token::new_without_attribute(TokenName::Semicolon));
         let mut parsed_instructions: Vec<Box<SyntaxTreeNode>> = Vec::new();
         for instr in instructions {
-            parsed_instructions.push(Box::new(instr.parse()))
+            parsed_instructions.push(Box::new(instr.parse()?))
         }
-        SyntaxTreeNode::new(
+        Ok(SyntaxTreeNode::new(
             Token::new_without_attribute(TokenName::Semicolon),
             None,
             parsed_instructions
-        )
+        ))
     }
 }
 

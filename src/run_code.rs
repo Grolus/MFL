@@ -5,6 +5,13 @@ use std::cell::RefCell;
 
 use crate::parser::part_of_code::SyntaxTreeNode;
 use crate::token::{TokenName, TokenAttribute, ComparisonTokenAttribute};
+use crate::exception::{
+    compile_base_boolean_expression_error, 
+    compile_base_math_error, 
+    compile_base_semantic_error, 
+    compile_name_error, 
+    compile_semantic_error
+};
 
 
 pub type VarsTable = HashMap<String, VariableValue>;
@@ -12,6 +19,7 @@ pub type VarsTable = HashMap<String, VariableValue>;
 #[derive(Debug)]
 pub enum RunPartOfCode {
     NoValue,
+    Error(String),
     Number(f64),
     Boolean(bool),
     BreakCycle,
@@ -36,9 +44,9 @@ impl Func {
             args, syntax_tree: syntax_tree.clone()
         }
     }
-    fn run(&self, args: Vec<f64>, vars_table: &RefCell<VarsTable>) -> f64 {
+    fn run(&self, args: Vec<f64>, vars_table: &RefCell<VarsTable>) -> Result<f64, String> {
         if args.len() != self.args.len() {
-            panic!() // semantic error: not enough or too much args
+            return Err(compile_semantic_error("Несовпадение в количестве аргументов при вызове функции")) // semantic error: not enough or too much args
         }
         let vars_table: RefCell<VarsTable> = vars_table.clone();
         
@@ -47,15 +55,15 @@ impl Func {
         }
         let run_result = run_part_of_code(&self.syntax_tree, &vars_table);
         match run_result {
-            RunPartOfCode::Number(num) => num,
+            RunPartOfCode::Number(num) => Ok(num),
             RunPartOfCode::ReturnedValue(val) => {
                 if let VariableValue::Number(num) = val {
-                    num
+                    Ok(num)
                 } else {
-                    panic!()
+                    Err(compile_base_semantic_error())
                 }
             }
-            _ => {dbg!(&run_result); panic!()}
+            _ => {Err(compile_base_semantic_error())}
         }
     }
 }
@@ -84,28 +92,26 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                         vars_table.borrow_mut().insert(var_name.clone(), VariableValue::Number(new_value));
                         RunPartOfCode::NoValue
                     } else {
-                        panic!()
+                        RunPartOfCode::Error(compile_semantic_error(&format!("Невозможно присвоить переменной '{}' это значение", var_name)))
                     }
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_semantic_error(&format!("Невозможно присвоить значение")))
                 }
             } else { // func declare
                 if let TokenAttribute::StringLiteral(func_name) = &syntax_tree.childs[0].token.attribute {
-                    let args: Vec<String> = syntax_tree.childs[0].childs
-                        .iter()
-                        .map(
-                            |n| 
-                            if let TokenAttribute::StringLiteral(arg_name) = &n.token.attribute {
-                                arg_name.clone()
-                            } else {
-                                panic!()
-                            })
-                        .collect();
+                    let mut args: Vec<String> = Vec::new();
+                    for child in &syntax_tree.childs[0].childs {
+                        if let TokenAttribute::StringLiteral(arg_name) = &child.token.attribute {
+                            args.push(arg_name.clone())
+                        } else {
+                            return RunPartOfCode::Error(compile_semantic_error("неверное название аргумента при объявлении функции"))
+                        }
+                    }
                     let func_syntax_tree = &syntax_tree.childs[1];
                     vars_table.borrow_mut().insert(func_name.clone(), VariableValue::Function(Func::new(args, func_syntax_tree)));
                     RunPartOfCode::NoValue
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_semantic_error("Ошибка в именовании функциии"))
                 }
             }
         }
@@ -115,32 +121,34 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                     Some(var_value) => match var_value {
                         VariableValue::Number(num) => RunPartOfCode::Number(*num),
                         VariableValue::Function(func) => {
-                            let args: Vec<f64> = syntax_tree.childs
-                                .iter()
-                                .map(
-                                    |n| 
-                                    {
-                                        let run_result = run_part_of_code(n, vars_table);
-                                        if let RunPartOfCode::Number(num) = run_result {
-                                            num
-                                        } else {
-                                            {dbg!(&syntax_tree); dbg!(&run_result); panic!()}
-                                        }
-                                    }
-                                )
-                                .collect();
-                            RunPartOfCode::Number(func.run(args, vars_table))
+                            let mut args: Vec<f64> = Vec::new();
+
+                            for child in &syntax_tree.childs {
+                                let run_result = run_part_of_code(&child, vars_table);
+                                if let RunPartOfCode::Number(num) = run_result {
+                                    args.push(num)
+                                } else {
+                                    return RunPartOfCode::Error(compile_semantic_error(&format!("Неверный тип аргумента для функции '{}'", var_name)))
+                                }
+                            }
+
+                            match func.run(args, vars_table) {
+                                Ok(num) => RunPartOfCode::Number(num),
+                                Err(msg) => RunPartOfCode::Error(msg)
+                            }
                         }
                     },
-                    None => {dbg!(vars_table); dbg!(syntax_tree);panic!()}
+                    None => RunPartOfCode::Error(
+                        compile_name_error(var_name)
+                    )
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_semantic_error())
             }
         }
         Number => if let TokenAttribute::Numeric(num) = syntax_tree.token.attribute {
             RunPartOfCode::Number(num)
-        } else { panic!() }
+        } else { RunPartOfCode::Error(compile_base_semantic_error()) }
 
         And => {
             if let RunPartOfCode::Boolean(left) 
@@ -149,10 +157,10 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 = run_part_of_code(&syntax_tree.childs[1], vars_table) {
                     RunPartOfCode::Boolean(left && right)
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_base_boolean_expression_error())
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_boolean_expression_error())
             }
         }
         Or => {
@@ -162,10 +170,10 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 = run_part_of_code(&syntax_tree.childs[1], vars_table) {
                     RunPartOfCode::Boolean(left || right)
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_base_boolean_expression_error())
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_boolean_expression_error())
             }
         }
         Not => {
@@ -173,7 +181,7 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
             = run_part_of_code(&syntax_tree.childs[0], vars_table) {
                 RunPartOfCode::Boolean(!bool_value)
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_boolean_expression_error())
             }
         }
         Comparison => {
@@ -193,13 +201,13 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                             NE => left != right
                         })
                     } else {
-                        panic!()
+                        RunPartOfCode::Error(compile_base_boolean_expression_error())
                     }
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_base_boolean_expression_error())
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_boolean_expression_error())
             }
         }
 
@@ -214,7 +222,7 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                     RunPartOfCode::NoValue
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_boolean_expression_error())
             }
         }
         Repeat => {
@@ -224,12 +232,13 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                     match run_part_of_code(&syntax_tree.childs[1], vars_table) {
                         RunPartOfCode::BreakCycle => break,
                         RunPartOfCode::ReturnedValue(val) => return RunPartOfCode::ReturnedValue(val),
+                        RunPartOfCode::Error(msg) => return RunPartOfCode::Error(msg),
                         _ => ()
                     }
                 };
                 RunPartOfCode::NoValue
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_semantic_error("количество повторений в цикле должно быть числом"))
             }
         }
 
@@ -240,10 +249,10 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 = run_part_of_code(&syntax_tree.childs[1], vars_table) {
                     RunPartOfCode::Number(left + right)
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_base_math_error())
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_math_error())
             }
         }
         MathMinus => {
@@ -253,10 +262,10 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 = run_part_of_code(&syntax_tree.childs[1], vars_table) {
                     RunPartOfCode::Number(left - right)
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_base_math_error())
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_math_error())
             }
         }
         MathMultiplication => {
@@ -266,10 +275,10 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 = run_part_of_code(&syntax_tree.childs[1], vars_table) {
                     RunPartOfCode::Number(left * right)
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_base_math_error())
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_math_error())
             }
         }
         MathDivision => {
@@ -279,10 +288,10 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 = run_part_of_code(&syntax_tree.childs[1], vars_table) {
                     RunPartOfCode::Number(left / right)
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_base_math_error())
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_math_error())
             }
         }
         MathPower => {
@@ -292,10 +301,10 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 = run_part_of_code(&syntax_tree.childs[1], vars_table) {
                     RunPartOfCode::Number(left.powf(right))
                 } else {
-                    panic!()
+                    RunPartOfCode::Error(compile_base_math_error())
                 }
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_base_math_error())
             }
         }
         
@@ -308,7 +317,7 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 println!("{}", num);
                 RunPartOfCode::NoValue
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_semantic_error("напечатать можно только число"))
             }
         }
         Input => {
@@ -326,11 +335,11 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 if let Ok(new_value) = parse_number(&new_value_string) {
                     vars_table.borrow_mut().insert(var_name.clone(), VariableValue::Number(new_value));
                 } else {
-                    println!("Не удалось прочитать число: {}", new_value_string)
+                    return RunPartOfCode::Error(compile_semantic_error("ввести можно только число в формате 00.00e00"))
                 }
                 RunPartOfCode::NoValue
             } else {
-                panic!()
+                RunPartOfCode::Error(compile_semantic_error("ввести значение можно только в переменную"))
             }
         }
         
@@ -341,19 +350,22 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 = run_part_of_code(&syntax_tree.childs[0], vars_table) {
                     VariableValue::Number(num)
                 } else {
-                    panic!()
+                    return RunPartOfCode::Error(compile_semantic_error("вернуть из функции можно только число"))
                 }
             )
         }
         
 
-        _ => {dbg!(&syntax_tree); dbg!(&vars_table); panic!()}
+        _ => {RunPartOfCode::Error(compile_base_semantic_error())}
     }
 }
 
-pub fn run_code(syntax_tree: SyntaxTreeNode) {
+pub fn run_code(syntax_tree: SyntaxTreeNode) -> Result<(), String>{
     let vars_table: VarsTable = HashMap::new();
-    run_part_of_code(&syntax_tree, &RefCell::new(vars_table));
+    match run_part_of_code(&syntax_tree, &RefCell::new(vars_table)) {
+        RunPartOfCode::Error(msg) => Err(msg),
+        _ => Ok(())
+    }
 }
 
 fn parse_number(input_text: &String) -> Result<f64, std::num::ParseFloatError>{
@@ -372,6 +384,10 @@ pub fn setup_cli_mode() -> RefCell<VarsTable> {
     RefCell::new(VarsTable::new())
 }
 
-pub fn cli_run(instruction: SyntaxTreeNode, vars_table: &RefCell<VarsTable>) -> RunPartOfCode {
-    run_part_of_code(&instruction, vars_table)
+pub fn cli_run(instruction: SyntaxTreeNode, vars_table: &RefCell<VarsTable>) -> Result<RunPartOfCode, String> {
+    let result = run_part_of_code(&instruction, vars_table);
+    match result {
+        RunPartOfCode::Error(msg) => Err(msg),
+        _ => Ok(result)
+    }
 }

@@ -1,6 +1,7 @@
 
 use crate::token::{Token, TokenName};
 use super::{PartOfCode, SyntaxTreeNode, Expression, NotNonTerminal};
+use crate::exception::compile_base_syntax_error;
 
 #[derive(Debug)]
 pub struct Atom {
@@ -24,7 +25,7 @@ impl PartOfCode for Atom {
         Self { tokens }
     }
 
-    fn parse(self) -> SyntaxTreeNode {
+    fn parse(self) -> Result<SyntaxTreeNode, String> {
         use TokenName::{LeftBracket, RightBracket};
         if self.first_token().name == TokenName::Id && self.get_tokens().len() > 2 && 
             self.get_tokens()[1].name == TokenName::LeftBracket  && self.last_token().unwrap().name == TokenName::RightBracket { // function calling
@@ -36,26 +37,30 @@ impl PartOfCode for Atom {
                 
                 let mut args_nodes: Vec<Box<SyntaxTreeNode>> = Vec::new();
                 for arg in args {
-                    args_nodes.push(Box::new(arg.parse()))
+                    args_nodes.push(Box::new(arg.parse()?))
                 }
-                return SyntaxTreeNode::new(
+                return Ok(SyntaxTreeNode::new(
                     func_name,
                     None,
                     args_nodes
-                )
+                ))
         }
         if self.first_token().name == LeftBracket && 
             self.last_token().unwrap().name == RightBracket {
-            Expression::new(self.get_tokens()).parse()
+            if let Ok(expr) = self.slice::<Expression>(1, -1) {
+                expr.parse()
+            } else {
+                return Err(compile_base_syntax_error())
+            }
         } else if self.get_tokens().len() == 1 {
             match self.first_token().name {
                 TokenName::Id => Identifer::new(vec![self.first_token()]).parse(),
                 TokenName::Number => Num::new(vec![self.first_token()]).parse(),
-                _ => panic!() // syntax error
+                _ => Err(compile_base_syntax_error())
             }
         } else {
-            dbg!(self);
-            panic!() // syntax error
+            // dbg!(self);
+            return Err(compile_base_syntax_error())
         }
     }
     fn get_tokens(&self) -> Vec<Token> {
@@ -75,8 +80,8 @@ impl PartOfCode for Identifer {
         Self { token: tokens[0].clone() }
     }
 
-    fn parse(self) -> SyntaxTreeNode {
-        SyntaxTreeNode::new(self.token, None, Vec::new())
+    fn parse(self) -> Result<SyntaxTreeNode, String> {
+        Ok(SyntaxTreeNode::new(self.token, None, Vec::new()))
     }
 
     fn get_tokens(&self) -> Vec<Token> {
@@ -97,9 +102,8 @@ impl PartOfCode for Num {
         Self { token: tokens[0].clone() }
     }
 
-    fn parse(self) -> SyntaxTreeNode {
-        
-        SyntaxTreeNode::new(self.token, None, Vec::new())
+    fn parse(self) -> Result<SyntaxTreeNode, String> {
+        Ok(SyntaxTreeNode::new(self.token, None, Vec::new()))
     }
 
     fn get_tokens(&self) -> Vec<Token> {
@@ -120,8 +124,8 @@ impl PartOfCode for StringLiteral {
         Self { token: tokens[0].clone() }
     }
 
-    fn parse(self) -> SyntaxTreeNode {
-        SyntaxTreeNode::new(self.token, None, Vec::new())
+    fn parse(self) -> Result<SyntaxTreeNode, String> {
+        Ok(SyntaxTreeNode::new(self.token, None, Vec::new()))
     }
 
     fn get_tokens(&self) -> Vec<Token> {

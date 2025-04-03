@@ -3,13 +3,13 @@ use crate::constants::{COMMENT_PREFIX, STRING_LITERAL, NEW_LINE};
 // const SPACE_CHARS: [char; 4] = [' ', '\n', '\r', '\t'];
 use crate::constants::is_in_alphabet;
 
+
 pub fn preprocess(source_text: &String) -> String {
     // delete unnecessary spaces, delete commentaries
     let mut text: String = source_text.clone();
     delete_incorect_symbols(&mut text);
     delete_commentaries(&mut text);
     delete_unnecessary_spaces(&mut text);
-
     text
 }
 

@@ -30,7 +30,7 @@ pub const COMP_NE: &str             = "!=";
 pub const MATH_PLUS: &str           = "+";
 pub const MATH_MINUS: &str          = "-";
 pub const MATH_MULTIPLICATION: &str = "*";
-pub const MATH_DIVISION: &str       = ":";
+pub const MATH_DIVISION: &str       = "/";
 pub const MATH_POWER: &str          = "^";
 pub const ASSIGN: &str              = "=";
 pub const REPEAT: &str              = "повторить";
@@ -43,5 +43,5 @@ pub const RETURN: &str              = "вернуть";
 
 pub fn is_in_alphabet(character: char) -> bool {
     character.is_alphanumeric() || 
-    ['}', '{', '(', ')', '=', '+', '-', '>', '<', '!', '^', ':', '"', ';', ',', ' ', '#', '\n', '.', '*'].contains(&character)
+    ['}', '{', '(', ')', '=', '+', '-', '>', '<', '!', '^', '/', '"', ';', ',', ' ', '#', '\n', '.', '*'].contains(&character)
 }

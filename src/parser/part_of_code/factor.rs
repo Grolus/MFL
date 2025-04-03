@@ -1,28 +1,21 @@
 
 use crate::token::{Token, TokenName};
-use super::{PartOfCode, SyntaxTreeNode, Atom};
+use super::{PartOfCode, SyntaxTreeNode, Atom, PriorityPart};
 
 #[derive(Debug)]
 pub struct Factor {
     tokens: Vec<Token>
 }
 
+impl PriorityPart<Atom> for Factor {}
+
 impl PartOfCode for Factor {
     fn new(tokens: Vec<Token>) -> Self {
         Self { tokens }
     }
 
-    fn parse(self) -> SyntaxTreeNode {
-        if let Some(parts) = 
-            self.split_on_last::<Factor, Atom>(Token::new_without_attribute(TokenName::MathPower)) {
-                SyntaxTreeNode::new(
-                    Token::new_without_attribute(TokenName::MathPower),
-                    None,
-                    vec![Box::new(parts.0.parse()), Box::new(parts.1.parse())]
-                )
-        } else {
-            Atom::new(self.get_tokens()).parse()
-        }
+    fn parse(self) -> Result<SyntaxTreeNode, String> {
+        self.parse_expr(vec![Token::new_without_attribute(TokenName::MathPower)], true)
     }
 
     fn get_tokens(&self) -> Vec<Token> {

@@ -1,6 +1,6 @@
 use super::{PartOfCode, SyntaxTreeNode, BoolExpresion, Atom};
 use crate::token::{Token, TokenName, ComparisonTokenAttribute};
-
+use crate::exception::compile_syntax_error;
 pub struct BoolAtom {
     tokens: Vec<Token>
 }
@@ -10,15 +10,15 @@ impl PartOfCode for BoolAtom {
         Self { tokens }
     }
 
-    fn parse(self) -> SyntaxTreeNode {
+    fn parse(self) -> Result<SyntaxTreeNode, String> {
         use TokenName::{True, False, LeftBracket, RightBracket};
         use ComparisonTokenAttribute::*;
 
         if self.get_tokens().len() == 1 {
             match self.first_token().name {
-                True => SyntaxTreeNode::new_leaf(Token::new_without_attribute(True), None),
-                False => SyntaxTreeNode::new_leaf(Token::new_without_attribute(False), None),
-                _ => panic!() // syntax error
+                True => Ok(SyntaxTreeNode::new_leaf(Token::new_without_attribute(True), None)),
+                False => Ok(SyntaxTreeNode::new_leaf(Token::new_without_attribute(False), None)),
+                _ => Err(compile_syntax_error("используйте 'истина' или 'ложь' для логических примитивов")) // syntax error
             }
         } else if self.first_token().name == LeftBracket && self.last_token().unwrap().name == RightBracket {
             let bool_expresion = self.slice::<BoolExpresion>(1, -1).unwrap();
@@ -32,16 +32,16 @@ impl PartOfCode for BoolAtom {
                 Token::new_comparison(EQ),
                 Token::new_comparison(NE)
             ]) {
-                SyntaxTreeNode::new(
+                Ok(SyntaxTreeNode::new(
                     splited_on,
                     None,
                     vec![
-                        Box::new(left_atom.parse()),
-                        Box::new(right_atom.parse())
+                        Box::new(left_atom.parse()?),
+                        Box::new(right_atom.parse()?)
                     ]
-                )
+                ))
             } else {
-                panic!() // syntax error: not finded comparison operator in boolean expresion
+                Err(compile_syntax_error(&format!("Не найдено оператора сравнения в выражении '{}'", self.as_text()))) // syntax error: not finded comparison operator in boolean expresion
             }
         }
     }

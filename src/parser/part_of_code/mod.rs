@@ -41,8 +41,23 @@ impl SyntaxTreeNode {
 
 
 pub trait PartOfCode {
-
     fn new(tokens: Vec<Token>) -> Self;
+    fn parse(self) -> Result<SyntaxTreeNode, String>;
+    fn get_tokens(&self) -> Vec<Token>;
+
+    fn as_text(&self) -> String {
+        let result = String::from(
+            self
+            .get_tokens()
+            .iter()
+            .map(|token| {
+                token.snippet.clone()
+            })
+            .collect::<Vec<String>>()
+            .join(" ")
+        );
+        result
+    }
     fn from_part_of_code<T: PartOfCode>(other: &T) -> Self 
     where Self: Sized {
         Self::new(other.get_tokens())
@@ -51,8 +66,9 @@ pub trait PartOfCode {
     where Self: Sized {
         T::from_part_of_code(self)
     }
-    fn parse(self) -> SyntaxTreeNode;
-    fn get_tokens(&self) -> Vec<Token>;
+    fn insert_token(&mut self, index: usize, token: Token) {
+        self.get_tokens().insert(index, token);
+    }
 
     fn split_on_index<T, Y>(&self, index: usize) -> (T, Y) 
     where T: PartOfCode, Y: PartOfCode {
@@ -99,10 +115,12 @@ pub trait PartOfCode {
         }
     }
     fn split_on_last<T, Y>(&self, middle_token: Token) -> Option<(T, Y)> 
-    where T: PartOfCode, Y: PartOfCode, Self: Debug {
+    where T: PartOfCode, Y: PartOfCode {
         let mut index_to_split = 0usize;
         let mut flag = false;
         let mut ignoring_level: usize = 0;
+        dbg!(&self.get_tokens());
+        dbg!(&middle_token);
         for (i, token) in self.get_tokens().iter().enumerate() {
             if token.name == TokenName::LeftBracket {
                 ignoring_level += 1
@@ -167,10 +185,17 @@ pub trait PartOfCode {
         }
     }
     fn split_on_first_of<T: PartOfCode, Y: PartOfCode>(&self, split_on_tokens: Vec<Token>) -> Option<((T, Y), Token)> {
+        use TokenName::{LeftBracket, RightBracket};
         let mut index_to_split: Option<usize> = None;
         let mut splited_on_token: Option<Token> = None;
+        let mut ignoring_level: usize = 0;
         for (i, token) in self.get_tokens().iter().enumerate() {
-            if split_on_tokens.iter().any(|e| e == token) {
+            if token.name == LeftBracket {
+                ignoring_level += 1
+            } else if token.name == RightBracket {
+                ignoring_level -= 1
+            }
+            if ignoring_level == 0 && split_on_tokens.iter().any(|e| e == token) {
                 splited_on_token = Some(token.clone());
                 index_to_split = Some(i);
                 break
@@ -240,6 +265,46 @@ pub trait PartOfCode {
     }
 }
 
+trait PriorityPart<GreaterPriorityPart: PartOfCode> {
+    fn parse_expr(self, operators: Vec<Token>, left_associated: bool) -> Result<SyntaxTreeNode, String>
+    where Self: Sized + PartOfCode + Debug {
+        // вернет либо ноду, созданную следующим в иерархии, 
+        // либо ноду с оператором в узле и двумя операндами, 
+        // один из которых - данный тип ( слева ), а другой - следующий в иерархии (G)
+
+        let splited = if left_associated {
+            self.split_on_last_of::<NotNonTerminal, NotNonTerminal>(operators)
+        } else {
+            self.split_on_first_of::<NotNonTerminal, NotNonTerminal>(operators)
+        };
+        if let Some((parts, operator)) = splited {
+            let (left, right) = parts;
+            if left_associated {
+                Ok(SyntaxTreeNode::new(
+                    operator,
+                    None,
+                    vec![
+                        Box::new(left.into_part_of_code::<Self>().parse()?),
+                        Box::new(right.into_part_of_code::<GreaterPriorityPart>().parse()?)
+                    ]
+                ))
+            } else {
+                Ok(SyntaxTreeNode::new(
+                    operator,
+                    None,
+                    vec![
+                        Box::new(left.into_part_of_code::<GreaterPriorityPart>().parse()?),
+                        Box::new(right.into_part_of_code::<Self>().parse()?)
+                    ]
+                ))
+            }
+        } else {
+            self.into_part_of_code::<GreaterPriorityPart>().parse()
+        }
+    }
+}
+
+
 
 pub struct NotNonTerminal {
     tokens: Vec<Token>
@@ -250,7 +315,7 @@ impl PartOfCode for NotNonTerminal {
         Self { tokens }
     }
 
-    fn parse(self) -> SyntaxTreeNode {
+    fn parse(self) -> Result<SyntaxTreeNode, String> {
         panic!() // not parsable
     }
 
