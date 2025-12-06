@@ -68,6 +68,7 @@ impl PartOfCode for Atom {
     }
 }
 
+#[derive(Debug)]
 pub struct Identifer {
     token: Token
 }

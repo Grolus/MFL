@@ -15,7 +15,8 @@ impl PartOfCode for Factor {
     }
 
     fn parse(self) -> Result<SyntaxTreeNode, String> {
-        self.parse_expr(vec![Token::new_without_attribute(TokenName::MathPower)], true)
+        
+        self.parse_expr(vec![Token::new_without_attribute(TokenName::MathPower)], false)
     }
 
     fn get_tokens(&self) -> Vec<Token> {

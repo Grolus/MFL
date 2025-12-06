@@ -5,6 +5,9 @@ pub mod part_of_code;
 use part_of_code::{PartOfCode, InstructionSet, SyntaxTreeNode};
 
 pub fn parse(tokens: Vec<Token>) -> Result<SyntaxTreeNode, String> {
+    if tokens.is_empty() {
+        return Err(crate::exception::compile_lexical_error("пустой код"))
+    }
     InstructionSet::new(tokens).parse()
 }
 

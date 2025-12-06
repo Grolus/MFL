@@ -27,7 +27,9 @@ fn main() {
             Ok(_) => ()
         };
     }
+    loop {}
 }
+
 
 
 fn run_cli_mode() {

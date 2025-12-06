@@ -1,11 +1,11 @@
 
-use core::panic;
 use std::collections::HashMap;
 use std::cell::RefCell;
 
 use crate::parser::part_of_code::SyntaxTreeNode;
 use crate::token::{TokenName, TokenAttribute, ComparisonTokenAttribute};
 use crate::exception::{
+    compile_error,
     compile_base_boolean_expression_error, 
     compile_base_math_error, 
     compile_base_semantic_error, 
@@ -312,12 +312,18 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
         False => RunPartOfCode::Boolean(false),
         
         Print => {
+            if syntax_tree.childs[0].token.name == TokenName::StringLiteral {
+                if let TokenAttribute::StringLiteral(text_to_print) = &syntax_tree.childs[0].token.attribute {
+                    println!("{}", text_to_print);
+                }
+                return RunPartOfCode::NoValue
+            } 
             if let RunPartOfCode::Number(num) 
             = run_part_of_code(&syntax_tree.childs[0], vars_table) {
                 println!("{}", num);
                 RunPartOfCode::NoValue
             } else {
-                RunPartOfCode::Error(compile_semantic_error("напечатать можно только число"))
+                RunPartOfCode::Error(compile_semantic_error("напечатать можно только число или строковый литерал"))
             }
         }
         Input => {
@@ -330,7 +336,7 @@ fn run_part_of_code(syntax_tree: &SyntaxTreeNode, vars_table: &RefCell<VarsTable
                 let mut new_value_string = String::new();
                 match std::io::stdin().read_line(&mut new_value_string) {
                     Ok(_) => {},
-                    Err(_) => panic!()
+                    Err(_) => return RunPartOfCode::Error(compile_error("Ошибка во время выполнения", "не удалось прочитать текст"))
                 };
                 if let Ok(new_value) = parse_number(&new_value_string) {
                     vars_table.borrow_mut().insert(var_name.clone(), VariableValue::Number(new_value));

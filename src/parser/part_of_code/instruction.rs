@@ -3,7 +3,15 @@
 use crate::token::Token;
 use crate::token::all_tokens::TokenName;
 use crate::exception::compile_syntax_error;
-use super::{PartOfCode, SyntaxTreeNode, NotNonTerminal, InstructionSet, Expression, Identifer, BoolExpresion};
+use super::{
+    PartOfCode, 
+    SyntaxTreeNode, 
+    NotNonTerminal, 
+    InstructionSet, 
+    Expression, 
+    Identifer, 
+    BoolExpresion
+};
 
 #[derive(PartialEq, Debug)]
 pub struct Instruction {
@@ -19,6 +27,9 @@ impl PartOfCode for Instruction {
 
     fn parse(self) -> Result<SyntaxTreeNode, String> {
         use TokenName::*;
+        if self.get_tokens().is_empty() {
+            return Err(crate::exception::compile_lexical_error("пустой код"))
+        }
         match self.first_token().name {
             TokenName::Declare => { // declare 
                 if let Some((left_assign, right)) 
@@ -63,7 +74,13 @@ impl PartOfCode for Instruction {
                 }
             },
             TokenName::Id => { // assign
-                if let Some((left, right)) = self.split_on_first::<Identifer, Expression>(Token::new_without_attribute(Assign)) {
+                if let Some((left_unchecked, right)) = self.split_on_first::<NotNonTerminal, Expression>(Token::new_without_attribute(Assign)) {
+                    if left_unchecked.get_tokens().len() > 1 {
+                        return Err(compile_syntax_error("Присваивать значение можно только переменной. Для объявления функции используйте 'пусть'"))
+                    }
+                    
+                    let left = left_unchecked.into_part_of_code::<Identifer>();
+                    
                     Ok(SyntaxTreeNode::new(
                         Token::new_without_attribute(Assign),
                         None,
@@ -121,14 +138,26 @@ impl PartOfCode for Instruction {
                 }
             },
             TokenName::Print => { // print
-                let expr: Expression = self.without_first();
-                Ok(SyntaxTreeNode::new(
-                    Token::new_without_attribute(Print),
-                    None,
-                    vec![
-                        Box::new(expr.parse()?)
-                    ]
-                ))
+                use super::StringLiteral;   
+                let expr_or_string: NotNonTerminal = self.without_first();
+                if expr_or_string.get_tokens().len() == 1 && expr_or_string.first_token().name == TokenName::StringLiteral {
+                    Ok(SyntaxTreeNode::new(
+                        Token::new_without_attribute(Print),
+                        None,
+                        vec![
+                            Box::new(expr_or_string.into_part_of_code::<StringLiteral>().parse()?)
+                        ]
+                    ))
+                }
+                else {
+                    Ok(SyntaxTreeNode::new(
+                        Token::new_without_attribute(Print),
+                        None,
+                        vec![
+                            Box::new(expr_or_string.into_part_of_code::<Expression>().parse()?)
+                        ]
+                    ))
+                }
             },
             TokenName::Input => { //input 
                 use super::StringLiteral;
